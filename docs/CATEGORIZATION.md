@@ -13,7 +13,24 @@ Cada categoria tem um **tipo** (`kind`):
 
 "Fixo" = recorrente, mesmo com valor variável.
 
+## Edições e transações ocultas (D12)
+
+A Pluggy é a fonte dos dados brutos, mas eu posso mexer nas transações. O sync **nunca desfaz** o que eu fiz:
+
+- **"Apagar" uma transação da Pluggy = ocultar** (`hidden_at` preenchido). Ela continua no banco para que o
+  upsert do sync a reconheça pelo id e **não a recrie nem reexiba**. Fica fora de todos os cálculos.
+  Dá para reexibir pela UI (filtro "mostrar ocultas").
+- **Diferente de `deleted_at`**: esse é quando a *Pluggy* removeu a transação (detectado no resync).
+- **Edições**: o sync atualiza só os campos brutos vindos da Pluggy. Campos editados por mim ficam em colunas
+  próprias (ex.: `user_description`) e têm prioridade na exibição; categoria/flags com override manual também
+  não são tocados. Quais campos serão editáveis: Q5.
+- Transações criadas manualmente por mim (ex.: rendimento CDB) ficam em `manual_entries`, nunca tocadas pelo sync.
+
 ## Motor de regras
+
+> **MVP (D13):** só regras simples — 1 condição (campo + `equals`/`contains`/`regex`) → categoria, por prioridade,
+> first-match. O formato completo abaixo (múltiplas condições, ações de flag, reaplicação com preview, inbox)
+> está no **backlog**.
 
 Ordem de resolução da categoria de uma transação:
 
@@ -66,7 +83,7 @@ devolve** — confirmar na Fase 1 com dados reais.
 - Q2: se a reserva for uma conta/investimento identificável na Pluggy, dá para detectar o resgate e marcar
   automaticamente. Avaliar na Fase 1.
 
-## Reembolsos (pergunta 4)
+## Reembolsos (backlog — desenhar com um cenário real)
 
 Cenário: eu pago R$ 300 de um jantar, um amigo me devolve R$ 150 via PIX.
 Sem tratamento: gasto de 300 + ganho de 150 → infla os dois lados.
@@ -88,7 +105,7 @@ Decidir na Fase 3 se o MVP tem só o atalho ou já o vínculo (Q3).
 
 ## Agregações
 
-Considerando só transações não ignoradas e não removidas:
+Considerando só transações não ignoradas, não ocultas (`hidden_at`) e não removidas (`deleted_at`):
 
 - **Gastos do mês** = Σ despesas (`fixed_expense` + `variable_expense`) com `from_reserve = false`,
   líquidas de reembolsos vinculados

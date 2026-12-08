@@ -9,8 +9,11 @@ accounts           id (pluggy), item_id, type (BANK|CREDIT), subtype, name, numb
 transactions       id (pluggy), account_id, date, description, amount numeric, type (DEBIT|CREDIT),
                    status, pluggy_category_id, merchant_name, merchant_cnpj, counterpart_document,
                    counterpart_name, raw jsonb,
+                   user_description, (outros user_* conforme Q5),
                    category_id, category_source (manual|rule|pluggy), rule_id,
-                   from_reserve bool, ignored bool, deleted_at, created_at, updated_at
+                   from_reserve bool, ignored bool,
+                   hidden_at  (ocultada por mim — sync não recria/reexibe),
+                   deleted_at (removida pela Pluggy), created_at, updated_at
 credit_card_bills  id (pluggy), account_id, due_date, total_amount, raw jsonb
 investments        id (pluggy), item_id, type, subtype, name, balance, raw jsonb
 investment_txs     id (pluggy), investment_id, date, type, amount, raw jsonb
@@ -28,4 +31,5 @@ Princípios:
 - Upsert idempotente pelo id da Pluggy.
 - Sempre guardar o payload bruto (`raw jsonb`) para reprocessar sem chamar a API.
 - Valores monetários em `numeric(14,2)`, nunca float.
-- Campos editados por mim (categoria, flags) **não** são sobrescritos pelo sync.
+- Campos editados por mim (categoria, flags, `user_*`, `hidden_at`) **não** são sobrescritos pelo sync.
+- Nunca dar `DELETE` em transação vinda da Pluggy: ocultar (`hidden_at`) ou marcar removida (`deleted_at`).

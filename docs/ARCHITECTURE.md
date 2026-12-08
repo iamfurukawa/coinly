@@ -6,12 +6,11 @@
             ┌────────────── Vercel ──────────────┐
  Pluggy ───▶│ POST /api/webhooks/pluggy           │
  (webhook)  │ POST /api/sync  (backfill/incr.)    │
-            │ GET  /api/health                    │──────▶  Postgres (Raspberry, casa)
- Eu ───────▶│ Dashboard (Next.js, auth)           │         via TLS (ver opções)
-            │ Cron diário (resync N dias)         │
-            └──────────────┬─────────────────────┘
-                           │ alerta
- Monitor externo ──▶ /api/health ──▶ Telegram / Discord
+            │ Cron diário (resync N dias)         │──────▶  Postgres (Raspberry, casa)
+ Eu ───────▶│ Dashboard (Next.js, auth)           │         via TLS (Cloudflare Tunnel / IP público)
+            └────────────────────────────────────┘
+
+ (backlog) Monitor externo ──▶ /api/health ──▶ Telegram / Discord
 ```
 
 ## Stack
@@ -23,7 +22,11 @@
 - Gráficos: Recharts ou Tremor
 - Auth: Auth.js (allowlist do meu e-mail) ou senha + middleware
 
-## Conectividade Vercel → Raspberry (Q4)
+## Conectividade Vercel → Raspberry (D10 / Q4)
+
+> **Situação atual:** a Raspberry já roda Cloudflare Tunnel e tem IP público, então conectividade **não é bloqueio**.
+> Falta só validar o caminho que o app vai usar e garantir TLS + usuário com privilégio mínimo.
+> As opções abaixo ficam como referência.
 
 A Vercel roda funções serverless com IPs dinâmicos (IP fixo só em planos pagos), então o banco
 precisa ser alcançável pela internet de forma segura. Duas opções:
@@ -57,11 +60,10 @@ só atrasa. Então a recuperação é sempre "re-sincronizar o período que falt
    a falha" em outro lugar: se o banco estava fora, o último sync bem-sucedido já marca o ponto de retomada.
 2. **Webhook com banco fora**: responde `5xx` → Pluggy tenta reenviar (retentativas limitadas). Se esgotar,
    tudo bem: o passo 4 cobre.
-3. **Alerta** (abaixo) avisa que o banco caiu.
+3. Falha fica registrada nos logs da Vercel (log estruturado). Alertas ativos estão no backlog (D8).
 4. **Recuperação**: quando o banco volta, roda sync incremental de `last_successful_sync_at - margem`
-   (ex.: 3 dias) até hoje, para cada item. Pode ser:
-   - manual (botão / `POST /api/sync?mode=recover`), ou
-   - automática: o cron/monitor chama `/api/sync/recover`, que só age se o banco está ok e o sync está atrasado.
+   (ex.: 3 dias) até hoje, para cada item. No MVP é **manual** (botão / `POST /api/sync?mode=recover`);
+   o cron diário de resync também cobre. Recuperação automática fica no backlog.
 5. **Transações removidas**: no resync por período, ids que existem no banco mas não vieram da API naquele
    período → marcar como removidas (soft delete).
 
@@ -73,7 +75,7 @@ só atrasa. Então a recuperação é sempre "re-sincronizar o período que falt
 - Página de erro amigável ("banco indisponível desde …" quando der para saber) em vez de quebrar.
 - Futuro: snapshot em cache do último resumo mensal.
 
-## Alertas (pergunta 6)
+## Alertas (backlog — fora do MVP, D8)
 
 A Vercel tem logs/observability, mas alertas configuráveis sobre falhas de dependência não são o forte dela
 (e variam por plano). Mais simples e confiável:
@@ -90,15 +92,14 @@ o monitor externo (ou GitHub Actions agendado) faz o papel de "cron".
 
 > Não hospedar o alerta (ex.: ntfy) na Raspberry — se ela cair, o alerta cai junto.
 
-## Ambiente local (pergunta 5)
+## Ambiente local (D11)
 
 O Drizzle tem schemas **por dialeto** (`pg-core` vs `sqlite-core`): o mesmo schema não roda em SQLite e
-Postgres. Como produção é Postgres (e vamos usar `jsonb`, window functions, `numeric`), o local também deve ser
-Postgres:
+Postgres. Como produção é Postgres (e vamos usar `jsonb`, window functions, `numeric`), o local também é
+Postgres, via **Docker**:
 
 - **Dev**: `docker compose` com Postgres (mesma major version da Raspberry).
-- **Testes**: **PGlite** (Postgres em WASM, in-process, suportado pelo Drizzle via `drizzle-orm/pglite`) —
-  rápido e sem Docker; ou um Postgres de teste no compose.
+- **Testes**: banco de teste separado no mesmo compose (ex.: `coinly_test`), migrations aplicadas antes da suíte.
 - **Migração para a Raspberry**: aplicar as mesmas migrations do Drizzle (`drizzle-kit migrate`) e:
   - dados: `pg_dump` local → `pg_restore` na Raspberry, **ou**
   - simplesmente rodar o backfill da Pluggy de novo lá (os dados vêm da Pluggy). Só regras/categorizações

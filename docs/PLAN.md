@@ -17,20 +17,24 @@ Fora do MVP: orçamento por categoria, evolução de investimentos, projeções,
 |---|---|---|
 | D1 | Next.js (App Router, TS) na **Vercel** | Front + API (webhook, sync, cron) no mesmo repo. Migrar de host no futuro se necessário. |
 | D2 | **Postgres self-hosted na Raspberry** | Ver [ARCHITECTURE.md](./ARCHITECTURE.md) para conectividade e plano de falha. |
-| D3 | **Drizzle ORM** | Desenvolvimento/testes locais em Postgres (Docker ou PGlite), **não** SQLite. |
+| D3 | **Drizzle ORM** | Desenvolvimento/testes locais em Postgres (Docker), **não** SQLite. |
 | D4 | Categorização própria por **regras** (contains/equals/regex em descrição, merchant, documento, etc.) | Sem match → mantém categoria da Pluggy. Ver [CATEGORIZATION.md](./CATEGORIZATION.md). |
 | D5 | **Pagamento de fatura do cartão = ignorado** | Evita contar em dobro (compras no cartão + pagamento da fatura). |
 | D6 | Rendimento de CDB: **lançamento manual** por enquanto | Revisitar depois. |
 | D7 | Pluggy é a **fonte da verdade** dos dados brutos | Webhook é só gatilho; sempre dá para re-sincronizar por período. Isso é a base do plano de recuperação. |
-| D8 | Alertas próprios (Telegram/Discord) + monitor externo de uptime | Vercel não é o lugar certo para alertar sobre o banco. Ver ARCHITECTURE.md. |
+| D8 | **Sem alertas no MVP** | Monitor/alertas vão para o backlog. A recuperação (resync desde o último sync ok) continua no MVP. |
 | D9 | Modelo de dados será **validado em detalhe** após a primeira integração | Rascunho em [DATA-MODEL.md](./DATA-MODEL.md). |
+| D10 | Conectividade: Raspberry já exposta (Cloudflare Tunnel + IP público) | Não é bloqueio. Garantir TLS + usuário com privilégio mínimo. |
+| D11 | Dev e testes com **Postgres em Docker** | Mesma major version da Raspberry. Sem SQLite/PGlite. |
+| D12 | **Transação "apagada" por mim = oculta**, nunca removida | Sync não recria nem reexibe; fica fora dos cálculos. Edições minhas não são sobrescritas pelo sync. Ver CATEGORIZATION.md. |
+| D13 | Regras **simples** no MVP | 1 condição (campo + equals/contains/regex) → categoria. Regras avançadas no backlog. |
 
 ## Fases
 
 ### Fase 0 — Fundação
 - [ ] Next.js + TypeScript + ESLint/Prettier
 - [ ] Drizzle + Postgres local (docker compose) + migrations versionadas
-- [ ] Testes (Vitest) com PGlite ou Postgres de teste
+- [ ] Testes (Vitest) contra Postgres de teste no docker compose
 - [ ] Auth restrita a mim (Auth.js com allowlist de e-mail, ou senha + middleware)
 - [ ] Client Pluggy (auth com `clientId/clientSecret`, cache/renovação do `apiKey`)
 - [ ] `.env.example` (sem secrets no repo)
@@ -46,22 +50,31 @@ Fora do MVP: orçamento por categoria, evolução de investimentos, projeções,
 ### Fase 2 — Webhook + resiliência
 - [ ] `POST /api/webhooks/pluggy`: valida header secreto → grava evento → responde 2xx rápido → processa
 - [ ] Sync incremental a partir de `last_successful_sync_at` (com margem), incluindo detecção de removidas
-- [ ] `GET /api/health` (checa banco) + monitor externo + alerta (Telegram/Discord)
-- [ ] Rotina de recuperação: quando o banco volta, sincroniza desde o último sync bem-sucedido
+- [ ] Sync respeita ocultas/edições minhas (D12)
+- [ ] Rotina de recuperação (manual): quando o banco volta, sincroniza desde o último sync bem-sucedido
 - [ ] Cron diário de segurança (resync dos últimos N dias)
+- [ ] Erros logados de forma estruturada (visíveis nos logs da Vercel)
 
 ### Fase 3 — Categorização
 - [ ] Seed das minhas categorias (fixos, ganhos, variáveis)
-- [ ] Motor de regras (prioridade, first-match, regex) + reaplicação retroativa
-- [ ] Inbox de transações sem regra → categorizar manualmente / "criar regra a partir desta"
-- [ ] Flags: `from_reserve`, `ignored`
-- [ ] Reembolsos (vínculo pagamento ↔ reembolso) — ver CATEGORIZATION.md
+- [ ] Regras simples (D13): prioridade, first-match, 1 condição (equals/contains/regex) → categoria
+- [ ] Categorização manual por transação (override)
+- [ ] Flags: `from_reserve`, `ignored`, ocultar (D12)
 
 ### Fase 4 — Dashboard
 - [ ] Mensal: ganhos vs gastos (sem reserva), saldo e acumulado (tabela + gráfico)
 - [ ] Quebra por categoria no mês
-- [ ] Lista de transações com filtros e edição de categoria/flags
+- [ ] Lista de transações com filtros, edição de categoria/flags, ocultar/reexibir
 - [ ] Aviso visual quando o banco estiver fora / dados desatualizados
+
+## Backlog (pós-MVP)
+
+- **Alertas/monitoria**: `GET /api/health` + monitor externo (UptimeRobot/Healthchecks.io) + alerta Telegram/Discord;
+  recuperação automática quando o banco volta. Ver ARCHITECTURE.md.
+- **Regras avançadas**: múltiplas condições (AND), `between` em valor, ações de flag (`from_reserve`/`ignored`),
+  reaplicação retroativa com preview, inbox "criar regra a partir desta".
+- **Reembolsos**: vínculo pagamento ↔ reembolso — desenhar quando houver um cenário real. Ver CATEGORIZATION.md.
+- Orçamento por categoria, evolução de investimentos, projeções.
 
 ## Perguntas em aberto
 
@@ -69,7 +82,6 @@ Fora do MVP: orçamento por categoria, evolução de investimentos, projeções,
 |---|---|---|
 | Q1 | Compra no cartão conta no mês da compra ou no mês da fatura? | Fase 1 (ver dados) |
 | Q2 | Como a Pluggy classifica/expõe a reserva (conta, investimento, transferência)? Dá para detectar resgate automaticamente? | Fase 1 |
-| Q3 | Reembolso: vínculo explícito, categoria "reembolso" ou ambos? (proposta em CATEGORIZATION.md) | Fase 3 |
-| Q4 | Conectividade Vercel → Raspberry: port-forward com TLS vs. proxy via Cloudflare Tunnel (ver ARCHITECTURE.md) | Antes do deploy |
-| Q5 | Canal de alerta: Telegram, Discord ou e-mail? | Fase 2 |
-| Q6 | Plano Vercel: Hobby (cron só 1x/dia) é suficiente com monitor externo? | Fase 2 |
+| Q3 | Reembolso: vínculo explícito, categoria "reembolso" ou ambos? (proposta em CATEGORIZATION.md) | Quando houver cenário real |
+| Q4 | Como o app na Vercel conecta no Postgres pela infra existente (IP público vs. tunnel) — só validar | Antes do deploy |
+| Q5 | Quais campos da transação posso editar (descrição, data, valor?) além de categoria/flags | Fase 1 (ver dados) |
