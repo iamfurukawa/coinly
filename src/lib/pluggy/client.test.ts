@@ -85,6 +85,23 @@ describe("PluggyClient", () => {
     expect(authCalls(calls)).toHaveLength(1);
   });
 
+  it("createConnectToken() faz POST e devolve o accessToken", async () => {
+    const { client, calls } = setup((url) =>
+      url.pathname === "/auth" ? json(200, { apiKey: "k" }) : json(200, { accessToken: "ct-1" }),
+    );
+    await expect(client.createConnectToken("item-9")).resolves.toBe("ct-1");
+    const call = calls.find((c) => c.url.endsWith("/connect_token"))!;
+    expect(call.init?.method).toBe("POST");
+    expect(JSON.parse(String(call.init?.body))).toEqual({ itemId: "item-9" });
+  });
+
+  it("createConnectToken() lança PluggyError quando falha", async () => {
+    const { client } = setup((url) =>
+      url.pathname === "/auth" ? json(200, { apiKey: "k" }) : json(400, { message: "bad" }),
+    );
+    await expect(client.createConnectToken()).rejects.toMatchObject({ status: 400 });
+  });
+
   it("raw() devolve status e corpo de erro sem lançar", async () => {
     let t = 1000;
     const { client } = setup(

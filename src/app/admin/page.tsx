@@ -5,6 +5,11 @@ export const metadata: Metadata = { title: "Admin · Coinly" };
 
 const tools = [
   {
+    href: "/admin/pluggy/connect",
+    title: "Conectar MeuPluggy",
+    description: "Abre o Pluggy Connect para criar (ou reconectar) o item e obter o itemId.",
+  },
+  {
     href: "/admin/pluggy",
     title: "Explorador da API Pluggy",
     description: "Requisições GET na Pluggy com resposta formatada e inventário de campos.",

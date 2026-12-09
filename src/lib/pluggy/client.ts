@@ -143,6 +143,29 @@ export class PluggyClient {
     }
   }
 
+  /**
+   * Token de curta duração para o widget Pluggy Connect (frontend).
+   * Com `itemId`, o widget abre no modo de atualização/reconexão desse item.
+   */
+  async createConnectToken(itemId?: string): Promise<string> {
+    const send = async () =>
+      this.fetchImpl(`${this.baseUrl}/connect_token`, {
+        method: "POST",
+        headers: { "X-API-KEY": await this.getApiKey(), "content-type": "application/json" },
+        body: JSON.stringify(itemId ? { itemId } : {}),
+      });
+    let res = await send();
+    if (res.status === 401) {
+      this.invalidateApiKey();
+      res = await send();
+    }
+    const body = await parseBody(res);
+    if (!res.ok || !isObject(body) || typeof body.accessToken !== "string") {
+      throw new PluggyError(`Falha ao criar connect token (${res.status})`, res.status, body);
+    }
+    return body.accessToken;
+  }
+
   // ---------- endpoints ----------
 
   getItem(itemId: string) {
