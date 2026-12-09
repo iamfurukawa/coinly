@@ -10,6 +10,12 @@ export type PageResponse<T> = {
   results: T[];
 };
 
+/** Endpoints /v2: paginação por cursor. `next` é a próxima query ou null. */
+export type CursorResponse<T> = {
+  results: T[];
+  next: string | null;
+};
+
 export type PluggyItem = {
   id: string;
   status: string;

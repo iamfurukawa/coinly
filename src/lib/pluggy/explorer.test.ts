@@ -4,6 +4,7 @@ import {
   CUSTOM_PRESET_ID,
   ExplorerInputError,
   inferShape,
+  nextCursor,
   PRESETS,
 } from "./explorer";
 
@@ -19,12 +20,26 @@ describe("buildRequest", () => {
     expect(
       buildRequest({
         presetId: "transactions",
-        values: { accountId: " acc-1 ", from: "2026-01-01", to: "", page: "2" },
+        values: { accountId: " acc-1 ", dateFrom: "2026-01-01", dateTo: "", after: "CUR" },
       }),
     ).toEqual({
-      path: "/transactions",
-      query: { accountId: "acc-1", from: "2026-01-01", page: "2" },
+      path: "/v2/transactions",
+      query: { accountId: "acc-1", dateFrom: "2026-01-01", after: "CUR" },
     });
+  });
+
+  it("ignora valores de parâmetros que o endpoint não tem", () => {
+    // values é compartilhado entre endpoints no explorador
+    expect(buildRequest({ presetId: "categories", values: { accountId: "x" } })).toEqual({
+      path: "/categories",
+      query: {},
+    });
+  });
+
+  it("presets têm ids únicos e grupo", () => {
+    const ids = PRESETS.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(PRESETS.every((p) => p.group)).toBe(true);
   });
 
   it("usa defaults (itemId do env) quando o campo está vazio", () => {
@@ -81,6 +96,20 @@ describe("buildRequest", () => {
     ])("rejeita %j", (p) => {
       expect(() => custom(p)).toThrow(ExplorerInputError);
     });
+  });
+});
+
+describe("nextCursor", () => {
+  it("extrai o after do next (com ou sem '?')", () => {
+    expect(nextCursor({ next: "?accountId=a&after=CUR%3D1" })).toBe("CUR=1");
+    expect(nextCursor({ next: "after=X" })).toBe("X");
+  });
+
+  it("devolve null na última página ou sem cursor", () => {
+    expect(nextCursor({ next: null })).toBeNull();
+    expect(nextCursor({ results: [] })).toBeNull();
+    expect(nextCursor({ next: "?accountId=a" })).toBeNull();
+    expect(nextCursor("x")).toBeNull();
   });
 });
 

@@ -122,26 +122,52 @@ describe("PluggyClient", () => {
     });
   });
 
-  it("percorre todas as páginas de transações com os filtros", async () => {
+  it("percorre transações v2 seguindo o cursor, com os filtros", async () => {
     const { client, calls } = setup((url) => {
       if (url.pathname === "/auth") return json(200, { apiKey: "k" });
-      const page = Number(url.searchParams.get("page"));
-      return json(200, {
-        total: 3,
-        totalPages: 2,
-        page,
-        results: page === 1 ? [{ id: "t1" }, { id: "t2" }] : [{ id: "t3" }],
-      });
+      expect(url.pathname).toBe("/v2/transactions");
+      const after = url.searchParams.get("after");
+      return after === null
+        ? json(200, { results: [{ id: "t1" }, { id: "t2" }], next: "?accountId=acc-1&after=C2" })
+        : json(200, { results: [{ id: "t3" }], next: null });
     });
 
     const ids: string[] = [];
-    for await (const tx of client.transactions("acc-1", { from: "2026-01-01" })) ids.push(tx.id);
+    for await (const tx of client.transactions("acc-1", { dateFrom: "2026-01-01" })) {
+      ids.push(tx.id);
+    }
 
     expect(ids).toEqual(["t1", "t2", "t3"]);
     const txUrls = calls.filter((c) => c.url.includes("/transactions")).map((c) => new URL(c.url));
     expect(txUrls).toHaveLength(2);
     expect(txUrls[0].searchParams.get("accountId")).toBe("acc-1");
-    expect(txUrls[0].searchParams.get("from")).toBe("2026-01-01");
-    expect(txUrls[0].searchParams.get("to")).toBeNull();
+    expect(txUrls[0].searchParams.get("dateFrom")).toBe("2026-01-01");
+    expect(txUrls[1].searchParams.get("after")).toBe("C2");
+    expect(txUrls[1].searchParams.get("dateFrom")).toBe("2026-01-01");
+  });
+
+  it("paginação por cursor para se o cursor se repetir", async () => {
+    let n = 0;
+    const { client } = setup((url) =>
+      url.pathname === "/auth"
+        ? json(200, { apiKey: "k" })
+        : json(200, { results: [{ id: `x${++n}` }], next: "?after=SAME" }),
+    );
+    const ids: string[] = [];
+    for await (const inv of client.investments("item")) ids.push(inv.id);
+    expect(ids).toEqual(["x1", "x2"]);
+  });
+
+  it("paginação por página (v1) percorre até totalPages", async () => {
+    const { client } = setup((url) => {
+      if (url.pathname === "/auth") return json(200, { apiKey: "k" });
+      const page = Number(url.searchParams.get("page"));
+      return json(200, { total: 3, totalPages: 2, page, results: [{ id: `p${page}` }] });
+    });
+    const ids: string[] = [];
+    for await (const b of client.paginate<{ id: string }>("/bills", { accountId: "c" })) {
+      ids.push(b.id);
+    }
+    expect(ids).toEqual(["p1", "p2"]);
   });
 });

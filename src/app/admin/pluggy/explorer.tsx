@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import {
   CUSTOM_PRESET_ID,
   inferShape,
+  nextCursor,
   PRESETS,
   type ExplorerInput,
   type ShapeReport,
@@ -21,6 +22,12 @@ type HistoryEntry = {
 
 type Tab = "json" | "fields";
 
+/** Presets agrupados por recurso, na ordem em que aparecem. */
+const GROUPS = [...new Set(PRESETS.map((p) => p.group))].map((group) => ({
+  group,
+  presets: PRESETS.filter((p) => p.group === group),
+}));
+
 const inputClass =
   "w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm dark:border-zinc-700";
 
@@ -32,6 +39,8 @@ export function PluggyExplorer() {
   const [result, setResult] = useState<ExplorerResult | null>(null);
   const [tab, setTab] = useState<Tab>("json");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  // Entrada que gerou o resultado atual (base para "Próxima página").
+  const [lastInput, setLastInput] = useState<ExplorerInput | null>(null);
   const [pending, startTransition] = useTransition();
 
   const preset = PRESETS.find((p) => p.id === presetId);
@@ -41,6 +50,7 @@ export function PluggyExplorer() {
     startTransition(async () => {
       const res = await runPluggyRequest(input);
       setResult(res);
+      setLastInput(input);
       setHistory((h) =>
         [
           {
@@ -65,6 +75,27 @@ export function PluggyExplorer() {
     );
   };
 
+  /** Endpoints /v2: reenvia a última consulta com o cursor `after` da resposta. */
+  const cursor = result?.ok ? nextCursor(result.body) : null;
+  const goNext = () => {
+    if (!cursor || !lastInput) return;
+    if (lastInput.presetId === CUSTOM_PRESET_ID) {
+      const url = new URL(lastInput.customPath ?? "/", "https://x.invalid");
+      url.searchParams.set("after", cursor);
+      const path = url.pathname + url.search;
+      setCustomPath(path);
+      send({ ...lastInput, customPath: path }, path);
+    } else {
+      const nextValues = { ...lastInput.values, after: cursor };
+      setValues((v) => ({ ...v, after: cursor }));
+      send({ ...lastInput, values: nextValues }, "próxima página");
+    }
+  };
+
+  const setParam = (name: string, value: string) =>
+    // Mudou um filtro? Descarta o cursor para recomeçar da primeira página.
+    setValues((v) => ({ ...v, [name]: value, ...(name === "after" ? {} : { after: "" }) }));
+
   const restore = (entry: HistoryEntry) => {
     setPresetId(entry.input.presetId);
     setValues((v) => ({ ...v, ...entry.input.values }));
@@ -82,12 +113,18 @@ export function PluggyExplorer() {
               onChange={(e) => setPresetId(e.target.value)}
               className={inputClass}
             >
-              {PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label} — GET {p.path}
-                </option>
+              {GROUPS.map(({ group, presets }) => (
+                <optgroup key={group} label={group}>
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} — GET {p.path}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-              <option value={CUSTOM_PRESET_ID}>Caminho livre (GET)</option>
+              <optgroup label="Outros">
+                <option value={CUSTOM_PRESET_ID}>Caminho livre (GET)</option>
+              </optgroup>
             </select>
           </label>
 
@@ -118,7 +155,7 @@ export function PluggyExplorer() {
                 </span>
                 <input
                   value={values[param.name] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [param.name]: e.target.value }))}
+                  onChange={(e) => setParam(param.name, e.target.value)}
                   placeholder={param.placeholder ?? param.hint}
                   className={`${inputClass} font-mono`}
                   spellCheck={false}
@@ -180,7 +217,15 @@ export function PluggyExplorer() {
             {result.error}
           </p>
         )}
-        {result?.ok && <ResultView result={result} tab={tab} onTab={setTab} />}
+        {result?.ok && (
+          <ResultView
+            result={result}
+            tab={tab}
+            onTab={setTab}
+            onNext={cursor ? goNext : undefined}
+            pending={pending}
+          />
+        )}
       </section>
     </div>
   );
@@ -190,10 +235,15 @@ function ResultView({
   result,
   tab,
   onTab,
+  onNext,
+  pending,
 }: {
   result: Extract<ExplorerResult, { ok: true }>;
   tab: Tab;
   onTab: (t: Tab) => void;
+  /** Presente quando a resposta /v2 tem próxima página. */
+  onNext?: () => void;
+  pending: boolean;
 }) {
   const json = useMemo(() => JSON.stringify(result.body, null, 2), [result.body]);
   const shape = useMemo(() => inferShape(result.body), [result.body]);
@@ -220,10 +270,25 @@ function ResultView({
         <StatusBadge status={result.status} />
         <code className="min-w-0 break-all font-mono">GET {result.url}</code>
         <span className="text-zinc-500">{result.durationMs} ms</span>
-        {pageInfo && (
+        {pageInfo?.kind === "page" && (
           <span className="text-zinc-500">
             página {pageInfo.page}/{pageInfo.totalPages} · {pageInfo.total} no total
           </span>
+        )}
+        {pageInfo?.kind === "cursor" && (
+          <span className="text-zinc-500">
+            {pageInfo.count} nesta página · {pageInfo.hasNext ? "há mais páginas" : "última página"}
+          </span>
+        )}
+        {onNext && (
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={pending}
+            className="rounded-md border border-zinc-300 px-2.5 py-1 text-xs font-medium disabled:opacity-60 dark:border-zinc-700"
+          >
+            {pending ? "Carregando…" : "Próxima página →"}
+          </button>
         )}
       </div>
 
@@ -333,9 +398,18 @@ function StatusBadge({ status }: { status?: number }) {
   );
 }
 
-function pagination(body: unknown) {
+type PageInfo =
+  | { kind: "page"; page: number; totalPages: number; total: string }
+  | { kind: "cursor"; count: number; hasNext: boolean };
+
+function pagination(body: unknown): PageInfo | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
-  if (typeof b.totalPages !== "number" || typeof b.page !== "number") return null;
-  return { page: b.page, totalPages: b.totalPages, total: String(b.total ?? "?") };
+  if (typeof b.totalPages === "number" && typeof b.page === "number") {
+    return { kind: "page", page: b.page, totalPages: b.totalPages, total: String(b.total ?? "?") };
+  }
+  if ("next" in b && Array.isArray(b.results)) {
+    return { kind: "cursor", count: b.results.length, hasNext: Boolean(b.next) };
+  }
+  return null;
 }

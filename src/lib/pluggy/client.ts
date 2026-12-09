@@ -1,4 +1,5 @@
 import type {
+  CursorResponse,
   PageResponse,
   PluggyAccount,
   PluggyCategory,
@@ -132,7 +133,21 @@ export class PluggyClient {
     return res.body as T;
   }
 
-  /** Percorre todas as páginas de um endpoint paginado. */
+  /** Percorre todas as páginas de um endpoint /v2 (cursor `after` / `next`). */
+  async *paginateCursor<T>(path: string, query: Query = {}): AsyncGenerator<T> {
+    let after: string | undefined;
+    const seen = new Set<string>();
+    while (true) {
+      const res = await this.request<CursorResponse<T>>(path, { ...query, after });
+      yield* res.results;
+      const next = nextCursor(res);
+      if (!next || seen.has(next)) return; // fim (ou cursor repetido: evita loop)
+      seen.add(next);
+      after = next;
+    }
+  }
+
+  /** Percorre todas as páginas de um endpoint paginado por página (v1). */
   async *paginate<T>(path: string, query: Query = {}, pageSize = 500): AsyncGenerator<T> {
     let page = 1;
     while (true) {
@@ -176,18 +191,36 @@ export class PluggyClient {
     return (await this.request<PageResponse<PluggyAccount>>("/accounts", { itemId })).results;
   }
 
-  /** `from`/`to` no formato YYYY-MM-DD. */
-  transactions(accountId: string, range: { from?: string; to?: string } = {}) {
-    return this.paginate<PluggyTransaction>("/transactions", { accountId, ...range });
+  /**
+   * Transações via /v2/transactions (o /transactions v1 responde 410 para apps novos).
+   * `dateFrom`/`dateTo` em YYYY-MM-DD; `createdAtFrom` em ISO (não combina com dateFrom).
+   */
+  transactions(
+    accountId: string,
+    filters: { dateFrom?: string; dateTo?: string; createdAtFrom?: string } = {},
+  ) {
+    return this.paginateCursor<PluggyTransaction>("/v2/transactions", { accountId, ...filters });
   }
 
   investments(itemId: string) {
-    return this.paginate<PluggyInvestment>("/investments", { itemId });
+    return this.paginateCursor<PluggyInvestment>("/v2/investments", { itemId });
   }
 
   async listCategories() {
     return (await this.request<PageResponse<PluggyCategory>>("/categories")).results;
   }
+}
+
+/**
+ * Endpoints /v2 paginam por cursor: a resposta traz `next` com a próxima query
+ * (ex.: "?accountId=...&after=XYZ") ou null na última página. Devolve o `after`.
+ */
+export function nextCursor(body: unknown): string | null {
+  if (!isObject(body)) return null;
+  const next = body.next;
+  if (typeof next !== "string" || !next) return null;
+  const query = next.includes("?") ? next.slice(next.indexOf("?") + 1) : next;
+  return new URLSearchParams(query).get("after");
 }
 
 async function parseBody(res: Response): Promise<unknown> {
