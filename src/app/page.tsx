@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { logout } from "./login/actions";
 
 export default function Home() {
@@ -14,6 +15,9 @@ export default function Home() {
       <p className="text-zinc-600 dark:text-zinc-400">
         Fase 0 concluída. O dashboard chega na Fase 4.
       </p>
+      <Link href="/admin/pluggy" className="text-sm underline underline-offset-4">
+        Abrir o explorador da API Pluggy →
+      </Link>
     </main>
   );
 }

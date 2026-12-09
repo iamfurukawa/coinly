@@ -41,6 +41,16 @@ Fora do MVP: orçamento por categoria, evolução de investimentos, projeções,
 - [x] `.env.example` (sem secrets no repo)
 - [ ] Testar login no navegador e com credenciais reais da Pluggy (manual)
 
+### Fase 0.5 — Explorador da API Pluggy (`/admin/pluggy`)
+
+Ferramenta interna para fazer requisições reais e modelar o banco a partir das respostas.
+
+- [x] Endpoints pré-configurados (item, contas, transações, faturas, investimentos, categorias…) + caminho livre
+- [x] Somente GET; caminho validado (sem `..`, sem host externo); protegido por sessão
+- [x] Resposta formatada (status, tempo, paginação), copiar/baixar JSON, histórico da sessão
+- [x] Inventário de campos (tipo, presença, nulls, exemplo) para apoiar o DATA-MODEL
+- [ ] Explorar meus dados reais e anotar achados (Q1, Q2, Q5, como aparece fatura/reserva/PIX)
+
 ### Fase 1 — Carga inicial (backfill)
 
 - [ ] Sync de um item MeuPluggy: contas, transações (todo histórico disponível), faturas, investimentos
