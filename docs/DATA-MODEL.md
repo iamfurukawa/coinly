@@ -28,6 +28,7 @@ sync_runs          id, item_id, mode (backfill|incremental|recover), from, to, s
 ```
 
 Princípios:
+
 - Upsert idempotente pelo id da Pluggy.
 - Sempre guardar o payload bruto (`raw jsonb`) para reprocessar sem chamar a API.
 - Valores monetários em `numeric(14,2)`, nunca float.

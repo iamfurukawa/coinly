@@ -4,12 +4,12 @@
 
 Cada categoria tem um **tipo** (`kind`):
 
-| kind | Exemplos | Entra no mês? |
-|---|---|---|
-| `fixed_expense` | Casa, Saúde, Assinaturas, Carro | Sim (gasto) |
-| `fixed_income` | Salário, PPR, 13º, Rendimento CDB | Sim (ganho) |
-| `variable_expense` | Outros (varia mês a mês) | Sim (gasto) |
-| `transfer` | Pagamento de fatura, transferência entre contas próprias | Não |
+| kind               | Exemplos                                                 | Entra no mês? |
+| ------------------ | -------------------------------------------------------- | ------------- |
+| `fixed_expense`    | Casa, Saúde, Assinaturas, Carro                          | Sim (gasto)   |
+| `fixed_income`     | Salário, PPR, 13º, Rendimento CDB                        | Sim (ganho)   |
+| `variable_expense` | Outros (varia mês a mês)                                 | Sim (gasto)   |
+| `transfer`         | Pagamento de fatura, transferência entre contas próprias | Não           |
 
 "Fixo" = recorrente, mesmo com valor variável.
 
@@ -20,7 +20,7 @@ A Pluggy é a fonte dos dados brutos, mas eu posso mexer nas transações. O syn
 - **"Apagar" uma transação da Pluggy = ocultar** (`hidden_at` preenchido). Ela continua no banco para que o
   upsert do sync a reconheça pelo id e **não a recrie nem reexiba**. Fica fora de todos os cálculos.
   Dá para reexibir pela UI (filtro "mostrar ocultas").
-- **Diferente de `deleted_at`**: esse é quando a *Pluggy* removeu a transação (detectado no resync).
+- **Diferente de `deleted_at`**: esse é quando a _Pluggy_ removeu a transação (detectado no resync).
 - **Edições**: o sync atualiza só os campos brutos vindos da Pluggy. Campos editados por mim ficam em colunas
   próprias (ex.: `user_description`) e têm prioridade na exibição; categoria/flags com override manual também
   não são tocados. Quais campos serão editáveis: Q5.
@@ -58,17 +58,18 @@ rule
 
 Exemplos:
 
-| Regra | Condição | Ação |
-|---|---|---|
-| Merchant ABC é Casa | `merchant_name contains "ABC"` | categoria = Casa |
-| Netflix/Spotify | `description regex /netflix\|spotify/i` | categoria = Assinaturas |
-| Salário | `type = CREDIT` AND `counterpart_document = <CNPJ empresa>` | categoria = Salário |
-| Pagamento de fatura | `description regex /pagamento.*fatura/i` | categoria = Pagamento de fatura (`transfer`), `ignored = true` |
+| Regra               | Condição                                                    | Ação                                                           |
+| ------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| Merchant ABC é Casa | `merchant_name contains "ABC"`                              | categoria = Casa                                               |
+| Netflix/Spotify     | `description regex /netflix\|spotify/i`                     | categoria = Assinaturas                                        |
+| Salário             | `type = CREDIT` AND `counterpart_document = <CNPJ empresa>` | categoria = Salário                                            |
+| Pagamento de fatura | `description regex /pagamento.*fatura/i`                    | categoria = Pagamento de fatura (`transfer`), `ignored = true` |
 
 Campos como `merchant`, documento do pagador/recebedor (PIX via `paymentData`) **dependem do que a Pluggy
 devolve** — confirmar na Fase 1 com dados reais.
 
 ### Comportamento
+
 - Regra nova/alterada → **reaplicar retroativamente** em transações sem override manual (com preview de
   "quantas transações seriam afetadas").
 - Guardar `category_source` (`manual` | `rule:<id>` | `pluggy`) para saber de onde veio cada categoria.
@@ -89,6 +90,7 @@ Cenário: eu pago R$ 300 de um jantar, um amigo me devolve R$ 150 via PIX.
 Sem tratamento: gasto de 300 + ganho de 150 → infla os dois lados.
 
 ### Proposta
+
 - Tabela de vínculo `transaction_links (expense_id, reimbursement_id, amount)`:
   - um gasto pode ter **vários** reembolsos (vários amigos), parciais;
   - um reembolso pode cobrir parte de mais de um gasto (raro, mas o modelo aceita).

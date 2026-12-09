@@ -32,6 +32,7 @@ A Vercel roda funções serverless com IPs dinâmicos (IP fixo só em planos pag
 precisa ser alcançável pela internet de forma segura. Duas opções:
 
 ### Opção A — Port-forward do Postgres com TLS (mais simples)
+
 - Abrir a porta (de preferência não-padrão) no roteador → Raspberry.
 - **TLS obrigatório** (`sslmode=verify-full`, certificado válido, ex.: Let's Encrypt via DNS challenge).
 - `pg_hba.conf` só com `hostssl` + `scram-sha-256`; usuário dedicado do app com privilégios mínimos.
@@ -40,6 +41,7 @@ precisa ser alcançável pela internet de forma segura. Duas opções:
 - Drizzle conecta normalmente via TCP.
 
 ### Opção B — Proxy HTTP/WebSocket via Cloudflare Tunnel (sem porta aberta)
+
 - Cloudflare Tunnel não expõe TCP puro para clientes sem `cloudflared` (caso da Vercel),
   mas expõe HTTP/WebSocket.
 - Rodar na Raspberry um proxy WebSocket→Postgres (ex.: o `wsproxy` usado pelo driver serverless da Neon)
@@ -56,6 +58,7 @@ Princípio (D7): **a Pluggy guarda os dados**; nosso banco é uma cópia. Perder
 só atrasa. Então a recuperação é sempre "re-sincronizar o período que faltou".
 
 ### Mecanismo
+
 1. Cada item tem `last_successful_sync_at` **no próprio banco**. Não é preciso registrar "quando começou
    a falha" em outro lugar: se o banco estava fora, o último sync bem-sucedido já marca o ponto de retomada.
 2. **Webhook com banco fora**: responde `5xx` → Pluggy tenta reenviar (retentativas limitadas). Se esgotar,
@@ -68,10 +71,12 @@ só atrasa. Então a recuperação é sempre "re-sincronizar o período que falt
    período → marcar como removidas (soft delete).
 
 ### Opcional (se quisermos zero dependência de retentativa da Pluggy)
+
 - Bufferizar webhooks numa fila externa grátis (ex.: Upstash QStash/Redis) e processar quando o banco voltar.
   Provavelmente desnecessário dado o mecanismo acima.
 
 ### Dashboard com banco fora
+
 - Página de erro amigável ("banco indisponível desde …" quando der para saber) em vez de quebrar.
 - Futuro: snapshot em cache do último resumo mensal.
 
