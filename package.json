@@ -19,7 +19,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "auth:hash": "tsx scripts/hash-password.ts",
-    "pluggy:smoke": "tsx scripts/pluggy-smoke.ts"
+    "pluggy:smoke": "tsx scripts/pluggy-smoke.ts",
+    "pluggy:inspect": "tsx scripts/pluggy-inspect.ts"
   },
   "engines": {
     "node": ">=24"
