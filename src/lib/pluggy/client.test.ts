@@ -85,6 +85,26 @@ describe("PluggyClient", () => {
     expect(authCalls(calls)).toHaveLength(1);
   });
 
+  it("raw() devolve status e corpo de erro sem lançar", async () => {
+    let t = 1000;
+    const { client } = setup(
+      (url) => {
+        if (url.pathname === "/auth") return json(200, { apiKey: "k" });
+        t += 42;
+        return json(404, { message: "Item not found" });
+      },
+      () => t,
+    );
+    const res = await client.raw("/items/nope", { a: "1", empty: "", undef: undefined });
+    expect(res).toEqual({
+      ok: false,
+      status: 404,
+      url: "/items/nope?a=1",
+      durationMs: 42,
+      body: { message: "Item not found" },
+    });
+  });
+
   it("percorre todas as páginas de transações com os filtros", async () => {
     const { client, calls } = setup((url) => {
       if (url.pathname === "/auth") return json(200, { apiKey: "k" });

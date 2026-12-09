@@ -31,7 +31,16 @@ export type PluggyClientOptions = {
   now?: () => number;
 };
 
-type Query = Record<string, string | number | undefined>;
+export type Query = Record<string, string | number | undefined>;
+
+export type RawResponse = {
+  ok: boolean;
+  status: number;
+  /** path + query string (sem host) */
+  url: string;
+  durationMs: number;
+  body: unknown;
+};
 
 export class PluggyClient {
   private apiKey: string | null = null;
@@ -80,23 +89,47 @@ export class PluggyClient {
 
   // ---------- http ----------
 
-  async request<T>(path: string, query: Query = {}, retried = false): Promise<T> {
+  /**
+   * GET cru: devolve status, corpo e duração sem lançar erro em 4xx/5xx
+   * (usado pelo explorador /admin/pluggy). Reautentica uma vez em 401.
+   */
+  async raw(path: string, query: Query = {}): Promise<RawResponse> {
     const url = new URL(path, this.baseUrl);
     for (const [k, v] of Object.entries(query)) {
-      if (v !== undefined) url.searchParams.set(k, String(v));
+      if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
     }
-    const res = await this.fetchImpl(url, {
-      headers: { "X-API-KEY": await this.getApiKey(), accept: "application/json" },
-    });
-    if (res.status === 401 && !retried) {
+    const started = this.now();
+    let res = await this.get(url);
+    if (res.status === 401) {
       this.invalidateApiKey();
-      return this.request<T>(path, query, true);
+      res = await this.get(url);
     }
     const body = await parseBody(res);
+    return {
+      ok: res.ok,
+      status: res.status,
+      url: url.pathname + url.search,
+      durationMs: this.now() - started,
+      body,
+    };
+  }
+
+  private async get(url: URL) {
+    return this.fetchImpl(url, {
+      headers: { "X-API-KEY": await this.getApiKey(), accept: "application/json" },
+    });
+  }
+
+  async request<T>(path: string, query: Query = {}): Promise<T> {
+    const res = await this.raw(path, query);
     if (!res.ok) {
-      throw new PluggyError(`Pluggy ${url.pathname} respondeu ${res.status}`, res.status, body);
+      throw new PluggyError(
+        `Pluggy ${res.url.split("?")[0]} respondeu ${res.status}`,
+        res.status,
+        res.body,
+      );
     }
-    return body as T;
+    return res.body as T;
   }
 
   /** Percorre todas as páginas de um endpoint paginado. */

@@ -5,7 +5,13 @@ import { z } from "zod";
  * quebre por falta de uma variável que só é usada em runtime.
  */
 
-const nonEmpty = z.string().trim().min(1);
+const nonEmpty = z.string().trim().min(1, "não preenchida");
+/** Opcional: ausente ou vazia ("VAR=" no .env) viram undefined. */
+const optional = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => v || undefined);
 
 const schemas = {
   db: z.object({ DATABASE_URL: nonEmpty }),
@@ -16,7 +22,7 @@ const schemas = {
   pluggy: z.object({
     PLUGGY_CLIENT_ID: nonEmpty,
     PLUGGY_CLIENT_SECRET: nonEmpty,
-    PLUGGY_ITEM_ID: nonEmpty.optional(),
+    PLUGGY_ITEM_ID: optional,
   }),
 } as const;
 
