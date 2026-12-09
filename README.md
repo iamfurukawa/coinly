@@ -20,13 +20,13 @@ npm run dev                       # http://localhost:3000
 
 ### Variáveis de ambiente
 
-| Variável                                   | Como obter                                                    |
-| ------------------------------------------ | ------------------------------------------------------------- |
-| `DATABASE_URL` / `DATABASE_URL_TEST`       | Já vêm prontas no `.env.example` para o Docker local          |
-| `SESSION_SECRET`                           | `openssl rand -base64 32`                                     |
-| `AUTH_PASSWORD_HASH`                       | `npm run auth:hash -- 'sua-senha'` (use aspas simples no env) |
-| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Dashboard da Pluggy                                           |
-| `PLUGGY_ITEM_ID`                           | Item do MeuPluggy criado no dashboard da Pluggy               |
+| Variável                                   | Como obter                                           |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `DATABASE_URL` / `DATABASE_URL_TEST`       | Já vêm prontas no `.env.example` para o Docker local |
+| `SESSION_SECRET`                           | `openssl rand -base64 32`                            |
+| `AUTH_PASSWORD_HASH`                       | `npm run auth:hash -- 'sua-senha'`                   |
+| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Dashboard da Pluggy                                  |
+| `PLUGGY_ITEM_ID`                           | Item do MeuPluggy criado no dashboard da Pluggy      |
 
 ## Scripts
 

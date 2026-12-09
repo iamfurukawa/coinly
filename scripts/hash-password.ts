@@ -9,7 +9,5 @@ if (!password) {
 
 hashPassword(password).then((hash) => {
   console.log(hash);
-  console.error(
-    "\nCole em AUTH_PASSWORD_HASH (.env.local e Vercel). Use aspas simples: contém '$'.",
-  );
+  console.error("\nCole em AUTH_PASSWORD_HASH (.env.local e Vercel). Sem aspas.");
 });
