@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from "vitest";
+import { PluggyClient, PluggyError } from "./client";
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+type Call = { url: string; init?: RequestInit };
+
+function setup(handler: (url: URL, init?: RequestInit) => Response, now = () => 0) {
+  const calls: Call[] = [];
+  const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    calls.push({ url: url.toString(), init });
+    return handler(url, init);
+  }) as unknown as typeof fetch;
+  const client = new PluggyClient({
+    clientId: "id",
+    clientSecret: "secret",
+    fetch: fetchMock,
+    now,
+  });
+  return { client, calls };
+}
+
+const authCalls = (calls: Call[]) => calls.filter((c) => c.url.endsWith("/auth"));
+
+describe("PluggyClient", () => {
+  it("autentica uma vez e reaproveita a apiKey", async () => {
+    const { client, calls } = setup((url, init) => {
+      if (url.pathname === "/auth") {
+        expect(JSON.parse(String(init?.body))).toEqual({ clientId: "id", clientSecret: "secret" });
+        return json(200, { apiKey: "k1" });
+      }
+      expect((init?.headers as Record<string, string>)["X-API-KEY"]).toBe("k1");
+      return json(200, { id: "item-1", status: "UPDATED" });
+    });
+
+    await client.getItem("item-1");
+    await client.getItem("item-1");
+    expect(authCalls(calls)).toHaveLength(1);
+  });
+
+  it("renova a apiKey quando expira", async () => {
+    let t = 0;
+    let n = 0;
+    const { client, calls } = setup(
+      (url) => (url.pathname === "/auth" ? json(200, { apiKey: `k${++n}` }) : json(200, {})),
+      () => t,
+    );
+    await client.getItem("x");
+    t += 2 * 60 * 60 * 1000; // +2h
+    await client.getItem("x");
+    expect(authCalls(calls)).toHaveLength(2);
+  });
+
+  it("reautentica e repete uma vez quando recebe 401", async () => {
+    let n = 0;
+    let itemCalls = 0;
+    const { client, calls } = setup((url) => {
+      if (url.pathname === "/auth") return json(200, { apiKey: `k${++n}` });
+      itemCalls++;
+      return itemCalls === 1 ? json(401, { message: "expired" }) : json(200, { id: "x" });
+    });
+    await expect(client.getItem("x")).resolves.toEqual({ id: "x" });
+    expect(authCalls(calls)).toHaveLength(2);
+  });
+
+  it("não entra em loop se continuar 401", async () => {
+    const { client } = setup((url) =>
+      url.pathname === "/auth" ? json(200, { apiKey: "k" }) : json(401, {}),
+    );
+    await expect(client.getItem("x")).rejects.toBeInstanceOf(PluggyError);
+  });
+
+  it("lança PluggyError quando a autenticação falha", async () => {
+    const { client } = setup(() => json(403, { message: "bad credentials" }));
+    await expect(client.getItem("x")).rejects.toMatchObject({ name: "PluggyError", status: 403 });
+  });
+
+  it("autentica só uma vez com requisições simultâneas", async () => {
+    const { client, calls } = setup((url) =>
+      url.pathname === "/auth" ? json(200, { apiKey: "k" }) : json(200, {}),
+    );
+    await Promise.all([client.getItem("a"), client.getItem("b"), client.getItem("c")]);
+    expect(authCalls(calls)).toHaveLength(1);
+  });
+
+  it("percorre todas as páginas de transações com os filtros", async () => {
+    const { client, calls } = setup((url) => {
+      if (url.pathname === "/auth") return json(200, { apiKey: "k" });
+      const page = Number(url.searchParams.get("page"));
+      return json(200, {
+        total: 3,
+        totalPages: 2,
+        page,
+        results: page === 1 ? [{ id: "t1" }, { id: "t2" }] : [{ id: "t3" }],
+      });
+    });
+
+    const ids: string[] = [];
+    for await (const tx of client.transactions("acc-1", { from: "2026-01-01" })) ids.push(tx.id);
+
+    expect(ids).toEqual(["t1", "t2", "t3"]);
+    const txUrls = calls.filter((c) => c.url.includes("/transactions")).map((c) => new URL(c.url));
+    expect(txUrls).toHaveLength(2);
+    expect(txUrls[0].searchParams.get("accountId")).toBe("acc-1");
+    expect(txUrls[0].searchParams.get("from")).toBe("2026-01-01");
+    expect(txUrls[0].searchParams.get("to")).toBeNull();
+  });
+});
